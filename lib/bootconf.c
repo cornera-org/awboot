@@ -77,10 +77,57 @@ char bootconf_get_slot(const char *filename)
 }
 
 /*
+  Read boot config file, get master app slot (M|N)
+  Defaults to 'M' if missing or unknown
+*/
+char bootconf_get_master_slot(const char *filename)
+{
+	int	  bytes_read;
+	char *line_start;
+	char  name = 'M';
+
+	bytes_read = read_file(filename, (BYTE *)boot_cfg_buffer);
+
+	if (bytes_read <= 0) {
+		error("BOOT: Missing or empty %s file\r\n", filename);
+		return 'M';
+	}
+
+	line_start = boot_cfg_buffer;
+
+	while (line_start != NULL && *line_start != '\0' && (line_start - boot_cfg_buffer) <= bytes_read) {
+		while (*line_start == ' ')
+			line_start++;
+
+		// Commented or empty lines
+		if (*line_start == '#' || *line_start == '\n') {
+			line_start = strchr(line_start, '\n');
+			if (line_start)
+				line_start++;
+			continue;
+		}
+
+		if (strncmp(line_start, "master", sizeof("master") - 1) == 0) {
+			val_copy(&name, line_start, 1);
+			break;
+		}
+		line_start = strchr(line_start, '\n');
+		if (line_start)
+			line_start++;
+	}
+	// Unknown master, use M
+	if (name != 'M' && name != 'N') {
+		error("BOOT: invalid master slot\r\n");
+		name = 'M';
+	}
+
+	return name;
+}
+
+/*
   Read state file to know if slot is marked bad
   Return true (slot good) is missing/empty
-*/
-bool bootconf_is_slot_state_good(const char *filename)
+*/bool bootconf_is_slot_state_good(const char *filename)
 {
 	int	  bytes_read;
 	char *line_start;

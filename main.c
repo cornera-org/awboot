@@ -152,6 +152,13 @@ int main(void)
 	bool	 slot_valid[3];
 	char	 slots[3]	   = {'R', 'A', 'B'};
 	bool	 sd_boot_ready = false;
+
+	// Master app slots: independent A/B group (M/N), RTC indices 3/4
+	char	master_name = 'M';
+	uint8_t	master_num  = 0;
+	bool	master_valid[2];
+	char	master_slots[2]    = {'M', 'N'};
+	bool	master_boot_ready  = false;
 #endif
 
 #if CONFIG_BOOT_SPINAND
@@ -347,6 +354,59 @@ int main(void)
 		image.of_filename	  = slot.dtb_filename;
 		image.initrd_filename = slot.initrd_filename;
 		sd_boot_ready		  = true;
+
+		// Master app slot: independent A/B (M/N) from the rootfs group.
+		// Mirrors the rootfs logic: read the desired primary (boot.cfg
+		// master=), skip slots whose RTC boot counter exceeded MAX_TRIES
+		// or that are marked bad, then increment the counter of the
+		// selected slot. Recovery (R) and FEL boots leave the group alone.
+		if (slot_name != 'R') {
+			char master_filename[16];
+
+			for (i = 0; i < sizeof(master_valid); i++) {
+				master_filename[0] = master_slots[i];
+				strcpy(master_filename + 1, ".state");
+				if (RTC_BKP_REG(3 + i) > CONFIG_BOOT_MAX_TRIES) {
+					info("BOOT: master slot %c has %u failures, ignored\r\n",
+							 master_slots[i], (unsigned int)RTC_BKP_REG(3 + i));
+					master_valid[i] = false;
+				} else {
+					if (bootconf_is_slot_state_good(master_filename)) {
+						info("BOOT: master slot %c valid\r\n", master_slots[i]);
+						master_valid[i] = true;
+					} else {
+						info("BOOT: master slot %c marked bad\r\n", master_slots[i]);
+						master_valid[i] = false;
+					}
+				}
+			}
+
+			master_name = bootconf_get_master_slot(CONFIG_CONF_FILENAME);
+
+			// Convert to num for backup registers
+			switch (master_name) {
+				case 'N':
+					master_num = 1;
+					break;
+				case 'M':
+				default:
+					master_name = 'M';
+					master_num  = 0;
+			}
+
+			info("BOOT: selected master slot %c\r\n", master_name);
+
+			if (!master_valid[master_num]) {
+				uint8_t other = master_num ? 0 : 1;
+				if (master_valid[other]) {
+					master_name = master_slots[other];
+					master_num  = other;
+				}
+				warning("BOOT: switch master slot to %c\r\n", master_name);
+			}
+
+			master_boot_ready = true;
+		}
 	}
 
 #elif CONFIG_BOOT_SPINAND
@@ -437,6 +497,16 @@ int main(void)
 			cmd_line[len + 11] = slot_name;
 			cmd_line[len + 12] = '\0';
 		}
+		if (master_boot_ready) {
+			// Tell userspace which master app slot was selected
+			// (cornera.master.slot=<M|N>)
+			len = strlen(cmd_line);
+			if (len + 22 < sizeof(cmd_line)) {
+				strcat(cmd_line, " cornera.master.slot=");
+				cmd_line[len + 20] = master_name;
+				cmd_line[len + 21] = '\0';
+			}
+		}
 	}
 #endif
 
@@ -498,6 +568,10 @@ int main(void)
 		// Increase boot count for this slot
 		// It will be set to zero from Linux once boot is validated
 		RTC_BKP_REG(slot_num) += 1;
+		if (master_boot_ready) {
+			// Same for the master app slot
+			RTC_BKP_REG(3 + master_num) += 1;
+		}
 	}
 #endif
 
