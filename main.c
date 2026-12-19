@@ -494,8 +494,9 @@ int main(void)
 		size_t len = strlen(cmd_line);
 		if (len + 16 < sizeof(cmd_line)) {
 			strcat(cmd_line, " rauc.slot=");
-			cmd_line[len + 11] = slot_name;
-			cmd_line[len + 12] = '\0';
+			len				  = strlen(cmd_line);
+			cmd_line[len]	  = slot_name;
+			cmd_line[len + 1] = '\0';
 		}
 		if (master_boot_ready) {
 			// Tell userspace which master app slot was selected
@@ -503,8 +504,9 @@ int main(void)
 			len = strlen(cmd_line);
 			if (len + 22 < sizeof(cmd_line)) {
 				strcat(cmd_line, " cornera.master.slot=");
-				cmd_line[len + 20] = master_name;
-				cmd_line[len + 21] = '\0';
+				len				  = strlen(cmd_line);
+				cmd_line[len]	  = master_name;
+				cmd_line[len + 1] = '\0';
 			}
 		}
 	}

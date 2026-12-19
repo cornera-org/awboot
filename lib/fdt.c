@@ -560,7 +560,7 @@ int fdt_update_bootargs(void *blob, const char *bootargs)
 	 * if the property doesn't exit, add it
 	 * if the property exists, update it.
 	 */
-	ret = of_set_property(blob, nodeoffset, "bootargs", (void *)bootargs, strlen(bootargs));
+	ret = of_set_property(blob, nodeoffset, "bootargs", (void *)bootargs, strlen(bootargs) + 1);
 	if (ret) {
 		warning("fail to set bootargs property\r\n");
 		return ret;

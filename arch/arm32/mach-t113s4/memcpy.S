@@ -23,7 +23,13 @@
  * (to trap each unaligned memory access) or somehow mess with strongly
  * ordered/device memory.
  */
-#define ENABLE_UNALIGNED_MEM_ACCESSES 1
+/*
+ * Left undefined on purpose. awboot runs with the MMU off, so all memory is
+ * strongly ordered and the Cortex-A7 faults on every unaligned halfword or
+ * word access, whatever SCTLR.A says. A copy from an odd address then hangs
+ * the bootloader, before the console is up if it happens early.
+ */
+/* #define ENABLE_UNALIGNED_MEM_ACCESSES 1 */
 
 #define NEON_MAX_PREFETCH_DISTANCE 320
 

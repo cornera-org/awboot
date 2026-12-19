@@ -29,8 +29,10 @@ static FRESULT read_stream(const char *path, void (*consume)(const uint8_t *, UI
 		return FR_INVALID_PARAMETER;
 
 	fret = f_open(&file, path, FA_READ);
-	if (fret != FR_OK)
+	if (fret != FR_OK) {
+		error("FATFS: open [%s]: error %d\r\n", path, fret);
 		return fret;
+	}
 
 	static DWORD cltbl[CLTBL_DWORDS];
 	cltbl[0]    = CLTBL_DWORDS;
@@ -41,6 +43,8 @@ static FRESULT read_stream(const char *path, void (*consume)(const uint8_t *, UI
 		return fret;
 	}
 	if (fret != FR_OK) {
+		error("FATFS: cluster map [%s]: error %d, size %u, start cluster %u\r\n", path, fret,
+			  (unsigned int)f_size(&file), (unsigned int)file.obj.sclust);
 		f_close(&file);
 		return fret;
 	}
@@ -50,6 +54,8 @@ static FRESULT read_stream(const char *path, void (*consume)(const uint8_t *, UI
 	do {
 		fret = f_read(&file, buf, READ_CHUNK, &bytes_read);
 		if (fret != FR_OK) {
+			error("FATFS: read [%s]: error %d at offset %u of %u\r\n", path, fret, (unsigned int)f_tell(&file),
+				  (unsigned int)f_size(&file));
 			read_result = fret;
 			break;
 		}

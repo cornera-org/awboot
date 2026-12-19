@@ -6,10 +6,16 @@
 static char boot_cfg_buffer[512];
 
 // Copy value without line ending chars or leading spaces
+// Copies the value of a "name = value" line: at most maxlen characters, and
+// a terminator only when there is room left for it. Callers that want a
+// string pass the buffer size minus one on a zeroed buffer.
 static void val_copy(char *dst, const char *src, uint32_t maxlen)
 {
 	// Trim var name
 	while (*src != '=') {
+		if (*src == '\0' || *src == '\r' || *src == '\n') {
+			return;
+		}
 		src++;
 	}
 	// Move right after the =
@@ -19,13 +25,14 @@ static void val_copy(char *dst, const char *src, uint32_t maxlen)
 		src++;
 	}
 
-	while (maxlen--) {
-		if (*src == '\r' || *src == '\n') {
+	while (maxlen > 0U) {
+		if (*src == '\0' || *src == '\r' || *src == '\n') {
 			break;
 		}
 		*dst++ = *src++;
+		maxlen--;
 	}
-	if (maxlen)
+	if (maxlen > 0U)
 		*dst = '\0';
 }
 
@@ -39,6 +46,11 @@ char bootconf_get_slot(const char *filename)
 	char  name = '?';
 
 	bytes_read = read_file(filename, (BYTE *)boot_cfg_buffer);
+	// The file is not a string: end it, so a shorter file than the last
+	// one read does not expose the old tail.
+	if (bytes_read >= 0 && (size_t)bytes_read < sizeof(boot_cfg_buffer)) {
+		boot_cfg_buffer[bytes_read] = '\0';
+	}
 
 	if (bytes_read <= 0) {
 		error("BOOT: Missing or empty %s file\r\n", filename);
@@ -87,6 +99,11 @@ char bootconf_get_master_slot(const char *filename)
 	char  name = 'M';
 
 	bytes_read = read_file(filename, (BYTE *)boot_cfg_buffer);
+	// The file is not a string: end it, so a shorter file than the last
+	// one read does not expose the old tail.
+	if (bytes_read >= 0 && (size_t)bytes_read < sizeof(boot_cfg_buffer)) {
+		boot_cfg_buffer[bytes_read] = '\0';
+	}
 
 	if (bytes_read <= 0) {
 		error("BOOT: Missing or empty %s file\r\n", filename);
@@ -133,6 +150,11 @@ char bootconf_get_master_slot(const char *filename)
 	char *line_start;
 
 	bytes_read = read_file(filename, (BYTE *)boot_cfg_buffer);
+	// The file is not a string: end it, so a shorter file than the last
+	// one read does not expose the old tail.
+	if (bytes_read >= 0 && (size_t)bytes_read < sizeof(boot_cfg_buffer)) {
+		boot_cfg_buffer[bytes_read] = '\0';
+	}
 
 	if (bytes_read <= 0) {
 		error("BOOT: Missing or empty %s file\r\n", filename);
@@ -174,6 +196,11 @@ uint8_t bootconf_load_slot_data(const char *filename, slot_t *slot)
 	memset(slot, 0, sizeof(slot_t));
 
 	bytes_read = read_file(filename, (BYTE *)boot_cfg_buffer);
+	// The file is not a string: end it, so a shorter file than the last
+	// one read does not expose the old tail.
+	if (bytes_read >= 0 && (size_t)bytes_read < sizeof(boot_cfg_buffer)) {
+		boot_cfg_buffer[bytes_read] = '\0';
+	}
 
 	if (bytes_read <= 0) {
 		return 1;
@@ -194,13 +221,13 @@ uint8_t bootconf_load_slot_data(const char *filename, slot_t *slot)
 		}
 
 		if (strncmp(line_start, "kernel", sizeof("kernel") - 1) == 0) {
-			val_copy(slot->kernel_filename, line_start, MAX_FILENAME_SIZE);
+			val_copy(slot->kernel_filename, line_start, MAX_FILENAME_SIZE - 1);
 		} else if (strncmp(line_start, "dtb", sizeof("dtb") - 1) == 0) {
-			val_copy(slot->dtb_filename, line_start, MAX_FILENAME_SIZE);
+			val_copy(slot->dtb_filename, line_start, MAX_FILENAME_SIZE - 1);
 		} else if (strncmp(line_start, "initrd", sizeof("initrd") - 1) == 0) {
-			val_copy(slot->initrd_filename, line_start, MAX_FILENAME_SIZE);
+			val_copy(slot->initrd_filename, line_start, MAX_FILENAME_SIZE - 1);
 		} else if (strncmp(line_start, "args", sizeof("args") - 1) == 0) {
-			val_copy(slot->kernel_cmd, line_start, MAX_CMD_SIZE);
+			val_copy(slot->kernel_cmd, line_start, MAX_CMD_SIZE - 1);
 		}
 
 		line_start = strchr(line_start, '\n');

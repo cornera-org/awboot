@@ -13,7 +13,7 @@
 #include "sunxi_usart.h"
 #include "sunxi_sdhci.h"
 
-#define RTC_BKP_REG(n) *((uint32_t *)((0x07090100) + (n * 4)))
+#define RTC_BKP_REG(n) (*((volatile uint32_t *)((0x07090100) + ((n) * 4))))
 
 #define MB(x) ((uint32_t)(x) * 1024U * 1024U)
 #define CONFIG_INITRAMFS_MAX_SIZE   MB(25)
