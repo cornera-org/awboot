@@ -674,20 +674,15 @@ bool sdhci_set_width(sdhci_t *sdhci, u32 width)
 	}
 
 	if (enable_ddr)
-		gctrl |= (SMHC_GCTRL_DDR_MODE | SMHC_GCTRL_POSEDGE_LATCH_DATA);
+		gctrl |= SMHC_GCTRL_DDR_MODE;
 	else
 		gctrl &= ~SMHC_GCTRL_DDR_MODE;
 
 	sdhci->reg->gctrl = gctrl;
 
 	/* Re-apply start bit detection settings after clock gating resets the block. */
-	sdhci_configure_start_bit_detection(sdhci, false);
-
-	/* Re-run delay calibration once DDR is active so the sampling window matches */
-	if (enable_ddr) {
-		if (config_delay(sdhci) < 0)
-			warning("SMHC: DDR delay calibration failed\r\n");
-	}
+	if (!enable_ddr)
+		sdhci_configure_start_bit_detection(sdhci, false);
 
 	debug("SMHC: set width to %s (gctrl=0x%08" PRIx32 ", clk_active=%u)\r\n", mode, sdhci->reg->gctrl, sdhci->clock_active);
 	return TRUE;
@@ -730,6 +725,16 @@ static int config_delay(sdhci_t *sdhci)
 	if (freq >= SMHC_CLK_COUNT) {
 		error("SMHC: invalid timing index %u\r\n", (unsigned int)freq);
 		return -1;
+	}
+
+	/*
+	 * DDR52: use the same settings as Linux, which runs this mode on the same
+	 * boards: the phases set by the block reset in sdhci_set_clock(), and no
+	 * sample delay (see sunxi_mmc_calibrate).
+	 */
+	if (freq == MMC_CLK_50M_DDR) {
+		sdhci->reg->samp_dl = SDXC_CAL_DL_SW_EN;
+		return 0;
 	}
 
 	odly = sdhci->odly[freq];
