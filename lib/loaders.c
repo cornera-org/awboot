@@ -19,38 +19,43 @@ FATFS fs;
 #define READ_CHUNK (32U * 1024U)
 #endif
 
-static FRESULT read_stream(const char *path, void (*consume)(const uint8_t *, UINT))
+static DWORD cltbl[CLTBL_DWORDS];
+
+/* Open a file and build its cluster link map in cltbl */
+static FRESULT open_mapped(FIL *file, const char *path)
 {
-	FRESULT fret;
-	FIL	file;
-	UINT	bytes_read = 0U;
-
-	if ((path == NULL) || (consume == NULL))
-		return FR_INVALID_PARAMETER;
-
-	fret = f_open(&file, path, FA_READ);
+	FRESULT fret = f_open(file, path, FA_READ);
 	if (fret != FR_OK) {
 		error("FATFS: open [%s]: error %d\r\n", path, fret);
 		return fret;
 	}
 
-	static DWORD cltbl[CLTBL_DWORDS];
-	cltbl[0]    = CLTBL_DWORDS;
-	file.cltbl  = cltbl;
-	fret = f_lseek(&file, CREATE_LINKMAP);
-	if (fret == FR_NOT_ENOUGH_CORE) {
-		f_close(&file);
-		return fret;
-	}
+	cltbl[0]	= CLTBL_DWORDS;
+	file->cltbl = cltbl;
+	fret		= f_lseek(file, CREATE_LINKMAP);
 	if (fret != FR_OK) {
 		error("FATFS: cluster map [%s]: error %d, size %u, start cluster %u\r\n", path, fret,
-			  (unsigned int)f_size(&file), (unsigned int)file.obj.sclust);
-		f_close(&file);
-		return fret;
+			  (unsigned int)f_size(file), (unsigned int)file->obj.sclust);
+		f_close(file);
 	}
+	return fret;
+}
+
+static FRESULT read_stream(const char *path, void (*consume)(const uint8_t *, UINT))
+{
+	FRESULT fret;
+	FIL		file;
+	UINT	bytes_read = 0U;
+
+	if ((path == NULL) || (consume == NULL))
+		return FR_INVALID_PARAMETER;
+
+	fret = open_mapped(&file, path);
+	if (fret != FR_OK)
+		return fret;
 
 	static uint8_t buf[READ_CHUNK];
-	FRESULT     read_result = FR_OK;
+	FRESULT		   read_result = FR_OK;
 	do {
 		fret = f_read(&file, buf, READ_CHUNK, &bytes_read);
 		if (fret != FR_OK) {
@@ -64,16 +69,60 @@ static FRESULT read_stream(const char *path, void (*consume)(const uint8_t *, UI
 		consume(buf, bytes_read);
 	} while (bytes_read == READ_CHUNK);
 
-	file.cltbl = NULL;
+	file.cltbl			 = NULL;
 	FRESULT close_result = f_close(&file);
 	if (read_result != FR_OK)
 		return read_result;
 	return close_result;
 }
 
+/*
+ * Read a file straight into SDRAM: one DMA transfer per run of contiguous
+ * clusters. Going through FatFs costs two extra copies with the data cache off,
+ * which is slower than the eMMC itself. The last sector is read whole, so up to
+ * 511 bytes after the end of the file are overwritten.
+ */
+static FRESULT read_direct(const char *path, uint8_t *dest, u32 *total)
+{
+	FIL		file;
+	FRESULT fret = open_mapped(&file, path);
+
+	if (fret != FR_OK)
+		return fret;
+
+	const FATFS *vol	 = file.obj.fs;
+	const u32	 size	 = (u32)f_size(&file);
+	u32			 sectors = (size + FF_MIN_SS - 1U) / FF_MIN_SS;
+
+	// Link map: {number of clusters, first cluster} pairs, ended by a zero
+	for (const DWORD *run = &cltbl[1]; (sectors > 0U) && (run[0] != 0U); run += 2) {
+		const LBA_t lba	  = vol->database + (LBA_t)vol->csize * (run[1] - 2U);
+		u32			count = run[0] * vol->csize;
+
+		if (count > sectors)
+			count = sectors;
+		if (sdmmc_blk_read(&card0, dest, lba, count) != count) {
+			error("FATFS: read [%s]: failed at sector %u\r\n", path, (unsigned int)lba);
+			fret = FR_DISK_ERR;
+			break;
+		}
+		dest += count * FF_MIN_SS;
+		sectors -= count;
+	}
+	if ((fret == FR_OK) && (sectors > 0U)) {
+		error("FATFS: read [%s]: cluster map is short by %u sectors\r\n", path, (unsigned int)sectors);
+		fret = FR_INT_ERR;
+	}
+
+	file.cltbl = NULL;
+	f_close(&file);
+	*total = (fret == FR_OK) ? size : 0U;
+	return fret;
+}
+
 typedef struct {
 	uint8_t *dest;
-	u32	 total;
+	u32		 total;
 } read_copy_state_t;
 
 static read_copy_state_t read_copy_state;
@@ -153,7 +202,11 @@ int read_file(const char *filename, uint8_t *dest)
 	read_copy_state.dest  = dest;
 	read_copy_state.total = 0U;
 
-	FRESULT fret = read_stream(filename, read_copy_consume);
+	const uintptr_t addr = (uintptr_t)dest;
+	const bool		direct =
+		(addr >= SDRAM_BASE + CONFIG_FATFS_CACHE_SIZE * FF_MIN_SS) && (addr < SDRAM_TOP) && ((addr & 3U) == 0U);
+	FRESULT fret =
+		direct ? read_direct(filename, dest, &read_copy_state.total) : read_stream(filename, read_copy_consume);
 	if (fret != FR_OK) {
 		read_copy_state.dest  = NULL;
 		read_copy_state.total = 0U;
@@ -164,7 +217,7 @@ int read_file(const char *filename, uint8_t *dest)
 	u32 total_bytes = read_copy_state.total;
 
 #if LOG_LEVEL >= LOG_DEBUG
-	u32 duration	 = time_ms() - start + 1U;
+	u32 duration   = time_ms() - start + 1U;
 	f32 throughput = ((f32)total_bytes / (f32)duration) / 1024.0f;
 	debug("FATFS: %s read in %" PRIu32 "ms at %.2fMB/S\r\n", filename, duration, throughput);
 #endif

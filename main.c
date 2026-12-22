@@ -20,10 +20,10 @@
 
 static bool range_in_sdram(uint32_t start, uint32_t size)
 {
-	const uint64_t base	 = (uint64_t)SDRAM_BASE;
-	const uint64_t top	 = (uint64_t)SDRAM_TOP;
+	const uint64_t base	   = (uint64_t)SDRAM_BASE;
+	const uint64_t top	   = (uint64_t)SDRAM_TOP;
 	const uint64_t start64 = (uint64_t)start;
-	const uint64_t end	 = start64 + (uint64_t)size;
+	const uint64_t end	   = start64 + (uint64_t)size;
 
 	return (start64 >= base) && (end <= top) && (end >= start64);
 }
@@ -46,10 +46,10 @@ static bool addr_in_sdram(uint32_t addr)
 static void apply_fel_mailboxes(image_info_t *img)
 {
 	const uint32_t kernel_addr	 = fel_mailbox_read(CONFIG_MAIL_KERNEL_ADDR_ADDR);
-	const uint32_t dtb_addr	  = fel_mailbox_read(CONFIG_MAIL_DTB_ADDR_ADDR);
+	const uint32_t dtb_addr		 = fel_mailbox_read(CONFIG_MAIL_DTB_ADDR_ADDR);
 	const uint32_t initrd_size	 = fel_mailbox_read(CONFIG_MAIL_INITRD_SIZE_ADDR);
-	const uint32_t initrd_start   = fel_mailbox_read(CONFIG_MAIL_INITRD_START_ADDR);
-	uint64_t	initrd_end_64 = (uint64_t)initrd_start + (uint64_t)initrd_size;
+	const uint32_t initrd_start	 = fel_mailbox_read(CONFIG_MAIL_INITRD_START_ADDR);
+	uint64_t	   initrd_end_64 = (uint64_t)initrd_start + (uint64_t)initrd_size;
 
 	if (kernel_addr != 0U) {
 		if (!addr_in_sdram(kernel_addr)) {
@@ -67,34 +67,30 @@ static void apply_fel_mailboxes(image_info_t *img)
 
 	if (initrd_size != 0U) {
 		if (initrd_size > CONFIG_INITRAMFS_MAX_SIZE) {
-			fatal("FEL: initrd size %" PRIu32 " exceeds max %" PRIu32 "\r\n",
-						initrd_size, (uint32_t)CONFIG_INITRAMFS_MAX_SIZE);
+			fatal("FEL: initrd size %" PRIu32 " exceeds max %" PRIu32 "\r\n", initrd_size,
+				  (uint32_t)CONFIG_INITRAMFS_MAX_SIZE);
 		}
 		if (initrd_start == 0U) {
 			fatal("FEL: initrd start missing\r\n");
 		}
-		if ((CONFIG_INITRD_ALIGNMENT != 0U) &&
-			((initrd_start & (CONFIG_INITRD_ALIGNMENT - 1U)) != 0U)) {
-			warning("FEL: initrd start 0x%08" PRIx32 " not %u-byte aligned\r\n",
-				initrd_start, CONFIG_INITRD_ALIGNMENT);
+		if ((CONFIG_INITRD_ALIGNMENT != 0U) && ((initrd_start & (CONFIG_INITRD_ALIGNMENT - 1U)) != 0U)) {
+			warning("FEL: initrd start 0x%08" PRIx32 " not %u-byte aligned\r\n", initrd_start, CONFIG_INITRD_ALIGNMENT);
 		}
 		if (!range_in_sdram(initrd_start, initrd_size)) {
-			fatal("FEL: initrd 0x%08" PRIx32 "-0x%08" PRIx32 " outside SDRAM\r\n",
-						initrd_start, (uint32_t)initrd_end_64);
+			fatal("FEL: initrd 0x%08" PRIx32 "-0x%08" PRIx32 " outside SDRAM\r\n", initrd_start,
+				  (uint32_t)initrd_end_64);
 		}
 		if ((dtb_addr != 0U) && (initrd_end_64 > (uint64_t)dtb_addr)) {
 			fatal("FEL: initrd overlaps DTB (initrd end 0x%08" PRIx32 ", dtb @ 0x%08" PRIx32 ")\r\n",
-						(uint32_t)initrd_end_64, dtb_addr);
+				  (uint32_t)initrd_end_64, dtb_addr);
 		}
 		img->initrd_dest = (u8 *)initrd_start;
 		img->initrd_size = initrd_size;
 	}
 
 	info("FEL: kernel@0x%08" PRIx32 " dtb@0x%08" PRIx32 " initrd@0x%08" PRIx32 " (%" PRIu32 " bytes)\r\n",
-			 (uint32_t)(uintptr_t)img->kernel_dest,
-			 (uint32_t)(uintptr_t)img->dtb_dest,
-			 (uint32_t)(uintptr_t)img->initrd_dest,
-			 (uint32_t)(uintptr_t)img->initrd_size);
+		 (uint32_t)(uintptr_t)img->kernel_dest, (uint32_t)(uintptr_t)img->dtb_dest,
+		 (uint32_t)(uintptr_t)img->initrd_dest, (uint32_t)(uintptr_t)img->initrd_size);
 }
 #endif
 
@@ -121,12 +117,10 @@ static int boot_image_setup(unsigned char *addr, unsigned int *entry)
 	return -1;
 }
 
-static void boot_linux_psci(void (*kernel_entry)(int zero, int arch,
-							unsigned int params),
-					unsigned long machid, unsigned long fdt_addr)
+static void boot_linux_psci(void (*kernel_entry)(int zero, int arch, unsigned int params), unsigned long machid,
+							unsigned long fdt_addr)
 {
-	void (*nonsec_entry)(void *target_pc, unsigned long r0,
-					 unsigned long r1, unsigned long r2);
+	void (*nonsec_entry)(void *target_pc, unsigned long r0, unsigned long r1, unsigned long r2);
 
 	if (armv7_init_nonsec()) {
 		fatal("PSCI: armv7_init_nonsec() failed\r\n");
@@ -140,9 +134,9 @@ int main(void)
 {
 	unsigned int entry_point = 0;
 	void (*kernel_entry)(int zero, int arch, unsigned int params);
-	uint32_t	 memory_size;
-	uint32_t	 wait		 = 0;
-	uint8_t		 btn_led_val = false;
+	uint32_t memory_size;
+	uint32_t wait		 = 0;
+	uint8_t	 btn_led_val = false;
 
 #if CONFIG_BOOT_SDCARD || CONFIG_BOOT_MMC
 	uint32_t i		   = 0;
@@ -155,10 +149,10 @@ int main(void)
 
 	// Master app slots: independent A/B group (M/N), RTC indices 3/4
 	char	master_name = 'M';
-	uint8_t	master_num  = 0;
+	uint8_t master_num	= 0;
 	bool	master_valid[2];
-	char	master_slots[2]    = {'M', 'N'};
-	bool	master_boot_ready  = false;
+	char	master_slots[2]	  = {'M', 'N'};
+	bool	master_boot_ready = false;
 #endif
 
 #if CONFIG_BOOT_SPINAND
@@ -233,13 +227,13 @@ int main(void)
 // Normal media boot
 #if CONFIG_BOOT_SDCARD || CONFIG_BOOT_MMC
 
-	info("SMHC: init start\r\n");
+	debug("SMHC: init start\r\n");
 	if (sunxi_sdhci_init(&sdhci2) != 0) {
 		fatal("SMHC: %s controller init failed\r\n", sdhci2.name);
 	} else {
-		info("SMHC: %s controller v%x initialized\r\n", sdhci2.name, (unsigned int)sdhci2.reg->vers);
+		debug("SMHC: %s controller v%x initialized\r\n", sdhci2.name, (unsigned int)sdhci2.reg->vers);
 	}
-	info("SMHC: detect start\r\n");
+	debug("SMHC: detect start\r\n");
 	if (sdmmc_init(&card0, &sdhci2) != 0) {
 #if CONFIG_BOOT_SPINAND
 		warning("SMHC: init failed, trying SPI\r\n");
@@ -248,8 +242,10 @@ int main(void)
 		fatal("SMHC: init failed\r\n");
 #endif
 	} else {
+#if LOG_LEVEL >= LOG_DEBUG
 		sdmmc_speed_test();
-		info("SMHC: mount start\r\n");
+#endif
+		debug("SMHC: mount start\r\n");
 		if (mount_sdmmc() != 0) {
 			fatal("SMHC: card mount failed\r\n");
 		}
@@ -265,7 +261,7 @@ int main(void)
 				slot_valid[i] = false;
 			} else {
 				if (bootconf_is_slot_state_good(filename)) {
-					info("BOOT: slot %u valid\r\n", (unsigned int)i);
+					debug("BOOT: slot %u valid\r\n", (unsigned int)i);
 					slot_valid[i] = true;
 				} else {
 					info("BOOT: slot %u marked bad\r\n", (unsigned int)i);
@@ -295,7 +291,7 @@ int main(void)
 				slot_num  = 0;
 		}
 
-		info("BOOT: selected slot %c\r\n", slot_name);
+		debug("BOOT: selected slot %c\r\n", slot_name);
 
 		if (!slot_valid[slot_num] && slot_name != 'R') {
 			// Selected slot is A, slot B is valid
@@ -314,7 +310,7 @@ int main(void)
 			}
 			warning("BOOT: switch to slot %c after %u failures\r\n", slot_name, (unsigned int)slot_boots[slot_num]);
 		} else {
-			info("BOOT: standard boot on slot %c\r\n", slot_name);
+			info("BOOT: slot %c\r\n", slot_name);
 		}
 
 		filename[0] = slot_name;
@@ -367,12 +363,12 @@ int main(void)
 				master_filename[0] = master_slots[i];
 				strcpy(master_filename + 1, ".state");
 				if (RTC_BKP_REG(3 + i) > CONFIG_BOOT_MAX_TRIES) {
-					info("BOOT: master slot %c has %u failures, ignored\r\n",
-							 master_slots[i], (unsigned int)RTC_BKP_REG(3 + i));
+					info("BOOT: master slot %c has %u failures, ignored\r\n", master_slots[i],
+						 (unsigned int)RTC_BKP_REG(3 + i));
 					master_valid[i] = false;
 				} else {
 					if (bootconf_is_slot_state_good(master_filename)) {
-						info("BOOT: master slot %c valid\r\n", master_slots[i]);
+						debug("BOOT: master slot %c valid\r\n", master_slots[i]);
 						master_valid[i] = true;
 					} else {
 						info("BOOT: master slot %c marked bad\r\n", master_slots[i]);
@@ -391,16 +387,16 @@ int main(void)
 				case 'M':
 				default:
 					master_name = 'M';
-					master_num  = 0;
+					master_num	= 0;
 			}
 
-			info("BOOT: selected master slot %c\r\n", master_name);
+			debug("BOOT: selected master slot %c\r\n", master_name);
 
 			if (!master_valid[master_num]) {
 				uint8_t other = master_num ? 0 : 1;
 				if (master_valid[other]) {
 					master_name = master_slots[other];
-					master_num  = other;
+					master_num	= other;
 				}
 				warning("BOOT: switch master slot to %c\r\n", master_name);
 			}
@@ -526,8 +522,8 @@ int main(void)
 	if (fdt_update_memory(image.dtb_dest, SDRAM_BASE, usable_memory_size)) {
 		fatal("BOOT: Failed to set memory size\r\n");
 	} else {
-		debug("BOOT: Set memory size to 0x%" PRIx32 " (reserve 0x%" PRIx32 ")\r\n",
-					usable_memory_size, (uint32_t)CONFIG_PSCI_DRAM_RESERVE);
+		debug("BOOT: Set memory size to 0x%" PRIx32 " (reserve 0x%" PRIx32 ")\r\n", usable_memory_size,
+			  (uint32_t)CONFIG_PSCI_DRAM_RESERVE);
 	}
 
 	if ((image.initrd_size > 0U) && (image.initrd_dest == NULL)) {
@@ -540,26 +536,24 @@ int main(void)
 		}
 
 		const uintptr_t initrd_start = (uintptr_t)image.initrd_dest;
-		const uintptr_t initrd_end   = initrd_start + (uintptr_t)image.initrd_size;
+		const uintptr_t initrd_end	 = initrd_start + (uintptr_t)image.initrd_size;
 
 		if (!range_in_sdram((uint32_t)initrd_start, image.initrd_size)) {
-			fatal("BOOT: initrd range 0x%08" PRIx32 "-0x%08" PRIx32 " invalid\r\n",
-						(uint32_t)initrd_start, (uint32_t)initrd_end);
+			fatal("BOOT: initrd range 0x%08" PRIx32 "-0x%08" PRIx32 " invalid\r\n", (uint32_t)initrd_start,
+				  (uint32_t)initrd_end);
 		}
 
-		if ((CONFIG_INITRD_ALIGNMENT != 0U) &&
-			((initrd_start & (CONFIG_INITRD_ALIGNMENT - 1U)) != 0U)) {
-			warning("BOOT: initrd start 0x%08" PRIx32 " not %u-byte aligned\r\n",
-				(uint32_t)initrd_start, CONFIG_INITRD_ALIGNMENT);
+		if ((CONFIG_INITRD_ALIGNMENT != 0U) && ((initrd_start & (CONFIG_INITRD_ALIGNMENT - 1U)) != 0U)) {
+			warning("BOOT: initrd start 0x%08" PRIx32 " not %u-byte aligned\r\n", (uint32_t)initrd_start,
+					CONFIG_INITRD_ALIGNMENT);
 		}
 
 		if (fdt_update_initrd(image.dtb_dest, (uint32_t)image.initrd_dest,
-					(uint32_t)(image.initrd_dest + image.initrd_size))) {
+							  (uint32_t)(image.initrd_dest + image.initrd_size))) {
 			fatal("BOOT: Failed to set initrd address\r\n");
 		} else {
-			debug("BOOT: Set initrd to 0x%08" PRIx32 "->0x%08" PRIx32 "\r\n",
-						(uint32_t)image.initrd_dest,
-						(uint32_t)(image.initrd_dest + image.initrd_size));
+			debug("BOOT: Set initrd to 0x%08" PRIx32 "->0x%08" PRIx32 "\r\n", (uint32_t)image.initrd_dest,
+				  (uint32_t)(image.initrd_dest + image.initrd_size));
 		}
 	} else {
 		image.initrd_dest = NULL;
@@ -577,7 +571,7 @@ int main(void)
 	}
 #endif
 
-	info("booting linux...\r\n");
+	info("booting linux at %" PRIu32 " ms\r\n", time_ms());
 	board_set_led(LED_BOARD, 0);
 
 	arm32_mmu_disable();
