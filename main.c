@@ -315,32 +315,17 @@ int main(void)
 
 		filename[0] = slot_name;
 		strcpy(filename + 1, ".cfg");
-		if (bootconf_load_slot_data(filename, &slot) != 0) {
-			if (slot_name != 'R') {
-				if (slot_name == 'A' && slot_valid[2]) { // try B
-					filename[0] = 'B';
-					error("BOOT: failed to load slot %c config, fallback to slot %c\r\n", slot_name, filename[0]);
-					if (bootconf_load_slot_data(filename, &slot) != 0) {
-						error("BOOT: failed to load slot %c config, fallback to slot %c\r\n", filename[0], 'R');
-						if (bootconf_load_slot_data("R.cfg", &slot) != 0) {
-							fatal("BOOT: failed to load recovery slot config\r\n");
-						}
-					}
-				} else if (slot_name == 'B' && slot_valid[1]) { // try A
-					filename[0] = 'A';
-					error("BOOT: failed to load slot %c config, fallback to slot %c\r\n", slot_name, filename[0]);
-					if (bootconf_load_slot_data(filename, &slot) != 0) {
-						error("BOOT: failed to load slot %c config, fallback to slot %c\r\n", filename[0], 'R');
-						if (bootconf_load_slot_data("R.cfg", &slot) != 0) {
-							fatal("BOOT: failed to load recovery slot config\r\n");
-						}
-					}
-				} else if (bootconf_load_slot_data("R.cfg", &slot) != 0) {
-					fatal("BOOT: failed to load recovery slot config\r\n");
-				}
-			} else {
+		// The slot whose settings are used is also the one that counts this start
+		// and that Linux is told about, or RAUC would write to the running system.
+		while (bootconf_load_slot_data(filename, &slot) != 0) {
+			if (slot_name == 'R') {
 				fatal("BOOT: failed to load recovery slot config\r\n");
 			}
+			slot_valid[slot_num] = false;
+			slot_num			 = slot_valid[3 - slot_num] ? 3 - slot_num : 0;
+			error("BOOT: failed to load slot %c config, fallback to slot %c\r\n", slot_name, slots[slot_num]);
+			slot_name	= slots[slot_num];
+			filename[0] = slot_name;
 		}
 
 		image.initrd_size = 0; // Set by load_sdmmc()
