@@ -89,10 +89,10 @@ char bootconf_get_slot(const char *filename)
 }
 
 /*
-  Read boot config file, get master app slot (M|N)
+  Read boot config file, get core app slot (M|N)
   Defaults to 'M' if missing or unknown
 */
-char bootconf_get_master_slot(const char *filename)
+char bootconf_get_core_slot(const char *filename)
 {
 	int	  bytes_read;
 	char *line_start;
@@ -124,7 +124,7 @@ char bootconf_get_master_slot(const char *filename)
 			continue;
 		}
 
-		if (strncmp(line_start, "master", sizeof("master") - 1) == 0) {
+		if (strncmp(line_start, "core", sizeof("core") - 1) == 0) {
 			val_copy(&name, line_start, 1);
 			break;
 		}
@@ -132,9 +132,9 @@ char bootconf_get_master_slot(const char *filename)
 		if (line_start)
 			line_start++;
 	}
-	// Unknown master, use M
+	// Unknown core slot, use M
 	if (name != 'M' && name != 'N') {
-		error("BOOT: invalid master slot\r\n");
+		error("BOOT: invalid core slot\r\n");
 		name = 'M';
 	}
 

@@ -147,12 +147,12 @@ int main(void)
 	char	 slots[3]	   = {'R', 'A', 'B'};
 	bool	 sd_boot_ready = false;
 
-	// Master app slots: independent A/B group (M/N), RTC indices 3/4
-	char	master_name = 'M';
-	uint8_t master_num	= 0;
-	bool	master_valid[2];
-	char	master_slots[2]	  = {'M', 'N'};
-	bool	master_boot_ready = false;
+	// Core app slots: independent A/B group (M/N), RTC indices 3/4
+	char	core_name = 'M';
+	uint8_t core_num  = 0;
+	bool	core_valid[2];
+	char	core_slots[2]	= {'M', 'N'};
+	bool	core_boot_ready = false;
 #endif
 
 #if CONFIG_BOOT_SPINAND
@@ -336,57 +336,57 @@ int main(void)
 		image.initrd_filename = slot.initrd_filename;
 		sd_boot_ready		  = true;
 
-		// Master app slot: independent A/B (M/N) from the rootfs group.
+		// Core app slot: independent A/B (M/N) from the rootfs group.
 		// Mirrors the rootfs logic: read the desired primary (boot.cfg
-		// master=), skip slots whose RTC boot counter exceeded MAX_TRIES
+		// core=), skip slots whose RTC boot counter exceeded MAX_TRIES
 		// or that are marked bad, then increment the counter of the
 		// selected slot. Recovery (R) and FEL boots leave the group alone.
 		if (slot_name != 'R') {
-			char master_filename[16];
+			char core_filename[16];
 
-			for (i = 0; i < sizeof(master_valid); i++) {
-				master_filename[0] = master_slots[i];
-				strcpy(master_filename + 1, ".state");
+			for (i = 0; i < sizeof(core_valid); i++) {
+				core_filename[0] = core_slots[i];
+				strcpy(core_filename + 1, ".state");
 				if (RTC_BKP_REG(3 + i) > CONFIG_BOOT_MAX_TRIES) {
-					info("BOOT: master slot %c has %u failures, ignored\r\n", master_slots[i],
+					info("BOOT: core slot %c has %u failures, ignored\r\n", core_slots[i],
 						 (unsigned int)RTC_BKP_REG(3 + i));
-					master_valid[i] = false;
+					core_valid[i] = false;
 				} else {
-					if (bootconf_is_slot_state_good(master_filename)) {
-						debug("BOOT: master slot %c valid\r\n", master_slots[i]);
-						master_valid[i] = true;
+					if (bootconf_is_slot_state_good(core_filename)) {
+						debug("BOOT: core slot %c valid\r\n", core_slots[i]);
+						core_valid[i] = true;
 					} else {
-						info("BOOT: master slot %c marked bad\r\n", master_slots[i]);
-						master_valid[i] = false;
+						info("BOOT: core slot %c marked bad\r\n", core_slots[i]);
+						core_valid[i] = false;
 					}
 				}
 			}
 
-			master_name = bootconf_get_master_slot(CONFIG_CONF_FILENAME);
+			core_name = bootconf_get_core_slot(CONFIG_CONF_FILENAME);
 
 			// Convert to num for backup registers
-			switch (master_name) {
+			switch (core_name) {
 				case 'N':
-					master_num = 1;
+					core_num = 1;
 					break;
 				case 'M':
 				default:
-					master_name = 'M';
-					master_num	= 0;
+					core_name = 'M';
+					core_num  = 0;
 			}
 
-			debug("BOOT: selected master slot %c\r\n", master_name);
+			debug("BOOT: selected core slot %c\r\n", core_name);
 
-			if (!master_valid[master_num]) {
-				uint8_t other = master_num ? 0 : 1;
-				if (master_valid[other]) {
-					master_name = master_slots[other];
-					master_num	= other;
+			if (!core_valid[core_num]) {
+				uint8_t other = core_num ? 0 : 1;
+				if (core_valid[other]) {
+					core_name = core_slots[other];
+					core_num  = other;
 				}
-				warning("BOOT: switch master slot to %c\r\n", master_name);
+				warning("BOOT: switch core slot to %c\r\n", core_name);
 			}
 
-			master_boot_ready = true;
+			core_boot_ready = true;
 		}
 	}
 
@@ -479,14 +479,14 @@ int main(void)
 			cmd_line[len]	  = slot_name;
 			cmd_line[len + 1] = '\0';
 		}
-		if (master_boot_ready) {
-			// Tell userspace which master app slot was selected
-			// (cornera.master.slot=<M|N>)
+		if (core_boot_ready) {
+			// Tell userspace which core app slot was selected
+			// (cornera.core.slot=<M|N>)
 			len = strlen(cmd_line);
 			if (len + 22 < sizeof(cmd_line)) {
-				strcat(cmd_line, " cornera.master.slot=");
+				strcat(cmd_line, " cornera.core.slot=");
 				len				  = strlen(cmd_line);
-				cmd_line[len]	  = master_name;
+				cmd_line[len]	  = core_name;
 				cmd_line[len + 1] = '\0';
 			}
 		}
@@ -549,9 +549,9 @@ int main(void)
 		// Increase boot count for this slot
 		// It will be set to zero from Linux once boot is validated
 		RTC_BKP_REG(slot_num) += 1;
-		if (master_boot_ready) {
-			// Same for the master app slot
-			RTC_BKP_REG(3 + master_num) += 1;
+		if (core_boot_ready) {
+			// Same for the core app slot
+			RTC_BKP_REG(3 + core_num) += 1;
 		}
 	}
 #endif
